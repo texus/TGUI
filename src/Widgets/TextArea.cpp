@@ -1769,7 +1769,7 @@ namespace tgui
             else
                 m_textSelection1.setPosition({textOffset, m_textBeforeSelection.getPosition().y + (selectionStart.y * m_lineHeight)});
 
-            m_textSelection2.setPosition({textOffset, static_cast<float>((selectionStart.y + 1) * m_lineHeight)});
+            m_textSelection2.setPosition({textOffset, ((selectionStart.y + 1) * m_lineHeight)});
 
             if (!m_textSelection2.getString().empty() || (selectionEnd.x == 0))
             {
