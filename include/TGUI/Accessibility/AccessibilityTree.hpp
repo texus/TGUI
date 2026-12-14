@@ -160,6 +160,9 @@ namespace tgui
             // Adds a newly created object to the cache
             AccessibleObject::Ptr registerObject(const MapKey& key, const AccessibleObject::Ptr& object, const AccessibleObject::Ptr& parent);
 
+            // Returns the existing object of the SubwidgetContainer to which the container belongs, or nullptr if there is none
+            [[nodiscard]] AccessibleObject::Ptr findSubwidgetContainerObject(const Widget* container) const;
+
             // Removes the objects that represent parts of the gui that no longer exist
             void removeDeadObjects(bool reportEvents);
 

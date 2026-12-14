@@ -371,4 +371,40 @@ TEST_CASE("[Accessibility]")
         REQUIRE(!tree.hasQueuedEvents());
         REQUIRE(otherTree.hasQueuedEvents());
     }
+
+    SECTION("Widgets inside a SubwidgetContainer")
+    {
+        auto spinControl = tgui::SpinControl::create();
+        gui.add(spinControl);
+        auto spinText = spinControl->getContainer()->get<tgui::EditBox>("SpinText");
+        REQUIRE(spinText);
+
+        const auto spinControlObject = tree.findWidgetObject(spinControl);
+        const auto spinTextObject = tree.findWidgetObject(spinText);
+        REQUIRE(spinTextObject);
+        const auto spinControlChildren = spinControlObject->getChildren();
+        REQUIRE(std::find(spinControlChildren.begin(), spinControlChildren.end(), spinTextObject) != spinControlChildren.end());
+
+        spinControl->setFocused(true);
+        spinText->setFocused(true);
+        tree.flushEvents(true);
+        REQUIRE(tree.getReportedFocusedObject() == spinTextObject);
+        REQUIRE(spinTextObject->isAlive());
+
+        // The objects inside the SubwidgetContainer stay the same when the text is changed (e.g. while typing)
+        listener.clear();
+        const unsigned int spinTextId = spinTextObject->getUniqueId();
+        for (const char* text : {"1", "12", "123"})
+        {
+            spinText->setText(text);
+            tree.flushEvents(true);
+        }
+
+        REQUIRE(spinTextObject->isAlive());
+        REQUIRE(tree.findWidgetObject(spinText) == spinTextObject);
+        REQUIRE(tree.findWidgetObject(spinText)->getUniqueId() == spinTextId);
+        REQUIRE(listener.count(AccessibleEvent::ObjectRemoved, spinTextObject) == 0);
+        REQUIRE(listener.count(AccessibleEvent::FocusChanged, spinTextObject) == 0);
+        REQUIRE(listener.countProperty(AccessibleProperty::Value, spinTextObject) == 3);
+    }
 }

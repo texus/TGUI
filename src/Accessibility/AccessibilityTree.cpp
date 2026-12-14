@@ -137,18 +137,27 @@ namespace tgui
                 ancestors.push_back(ancestor->shared_from_this());
             }
 
-            // Widgets inside a SubwidgetContainer have a parent that isn't connected to the gui. If the object was already
-            // created while navigating through the tree then it already knows its parent, otherwise we can't determine it.
-            if (!rootFound)
+            AccessibleObject::Ptr parent;
+            if (rootFound)
+                parent = getRoot();
+            else
             {
+                // Widgets inside a SubwidgetContainer have a parent that isn't connected to the gui. If the object was already
+                // created while navigating through the tree then it already knows its parent.
                 const auto it = m_objects.find({widget.get(), String{}});
                 if ((it != m_objects.end()) && it->second->isAlive() && (it->second->getWidget() == widget))
                     return it->second;
 
-                return getWidgetObject(widget, nullptr);
+                // Otherwise the parent can only be found via the object of the SubwidgetContainer, if that object exists
+                parent = findSubwidgetContainerObject(ancestors.empty() ? nullptr : ancestors.back().get());
+                if (!parent)
+                    return getWidgetObject(widget, nullptr);
+
+                // The container inside the SubwidgetContainer isn't part of the tree, its widgets are children of the
+                // SubwidgetContainer itself
+                ancestors.pop_back();
             }
 
-            AccessibleObject::Ptr parent = getRoot();
             for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it)
             {
                 parent = getWidgetObject(*it, parent);
@@ -157,6 +166,26 @@ namespace tgui
             }
 
             return getWidgetObject(widget, parent);
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+        AccessibleObject::Ptr AccessibilityTree::findSubwidgetContainerObject(const Widget* container) const
+        {
+            if (!container)
+                return nullptr;
+
+            for (const auto& pair : m_objects)
+            {
+                if (!pair.first.second.empty())
+                    continue;
+
+                const auto subwidgetContainer = std::dynamic_pointer_cast<SubwidgetContainer>(pair.second->getWidget());
+                if (subwidgetContainer && (subwidgetContainer->getContainer() == container) && pair.second->isAlive())
+                    return pair.second;
+            }
+
+            return nullptr;
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -67,11 +67,37 @@ namespace tgui
 
             // A widget that was removed from the gui no longer belongs to the tree, even when the application keeps it alive
             const Widget* rootContainer = m_tree.getGui().getContainer().get();
-            const Widget* ancestor = widget.get();
-            while (ancestor && (ancestor != rootContainer))
-                ancestor = ancestor->getParent();
-            if (!ancestor)
-                return false;
+            Widget::ConstPtr ancestor = widget;
+            Ptr ancestorObject = getParent();
+            while (ancestor.get() != rootContainer)
+            {
+                if (ancestor->getParent())
+                {
+                    ancestor = ancestor->getParent()->shared_from_this();
+                    continue;
+                }
+
+                // Widgets inside a SubwidgetContainer have a parent that isn't connected to the gui. If the container at the top
+                // belongs to a SubwidgetContainer that we passed while navigating to this object, then we continue from there.
+                const Widget* topWidget = ancestor.get();
+                ancestor = nullptr;
+                for (; ancestorObject; ancestorObject = ancestorObject->getParent())
+                {
+                    if (!ancestorObject->getPart().empty())
+                        continue;
+
+                    const auto subwidgetContainer = std::dynamic_pointer_cast<SubwidgetContainer>(ancestorObject->getWidget());
+                    if (subwidgetContainer && (subwidgetContainer->getContainer() == topWidget))
+                    {
+                        ancestor = subwidgetContainer;
+                        ancestorObject = ancestorObject->getParent();
+                        break;
+                    }
+                }
+
+                if (!ancestor)
+                    return false;
+            }
 
             // Parts (e.g. list items) can be removed while the widget still exists
             if (m_part.empty())
