@@ -62,6 +62,24 @@ namespace tgui
 
             return {lines.back().length(), lines.size() - 1};
         }
+
+        // Joins the lines from first up to (but not including) end, with a newline behind each line
+        [[nodiscard]] String joinLines(const std::vector<String>& lines, std::size_t first, std::size_t end)
+        {
+            std::size_t length = 0;
+            for (std::size_t i = first; i < end; ++i)
+                length += lines[i].length() + 1;
+
+            String string;
+            string.reserve(length);
+            for (std::size_t i = first; i < end; ++i)
+            {
+                string += lines[i];
+                string += U'\n';
+            }
+
+            return string;
+        }
     } // anonymous namespace
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -264,6 +282,15 @@ namespace tgui
     void TextArea::scrollbarPolicyChanged(Orientation)
     {
         rearrangeText(false);
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    void TextArea::scrollbarValueChanged(Orientation orientation)
+    {
+        // The lines that are drawn depend on the vertical scroll position
+        if (orientation == Orientation::Vertical)
+            recalculateVisibleLines();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1593,73 +1620,6 @@ namespace tgui
 
     void TextArea::updateSelectionTexts()
     {
-        // If there is no selection then just put the whole text in m_textBeforeSelection
-        if (m_selStart == m_selEnd)
-        {
-            String displayedText;
-            for (const auto& line : m_lines)
-                displayedText += line + U"\n";
-
-            m_textBeforeSelection.setString(displayedText);
-            m_textSelection1.setString(U"");
-            m_textSelection2.setString(U"");
-            m_textAfterSelection1.setString(U"");
-            m_textAfterSelection2.setString(U"");
-        }
-        else // Some text is selected
-        {
-            auto selectionStart = m_selStart;
-            auto selectionEnd = m_selEnd;
-
-            if ((m_selStart.y > m_selEnd.y) || ((m_selStart.y == m_selEnd.y) && (m_selStart.x > m_selEnd.x)))
-                std::swap(selectionStart, selectionEnd);
-
-            // Set the text before the selection
-            if (selectionStart.y > 0)
-            {
-                String string;
-                for (std::size_t i = 0; i < selectionStart.y; ++i)
-                    string += m_lines[i] + U"\n";
-
-                string += m_lines[selectionStart.y].substr(0, selectionStart.x);
-                m_textBeforeSelection.setString(string);
-            }
-            else
-                m_textBeforeSelection.setString(m_lines[0].substr(0, selectionStart.x));
-
-            // Set the selected text
-            if (m_selStart.y == m_selEnd.y)
-            {
-                m_textSelection1.setString(m_lines[selectionStart.y].substr(selectionStart.x, selectionEnd.x - selectionStart.x));
-                m_textSelection2.setString(U"");
-            }
-            else
-            {
-                m_textSelection1.setString(
-                    m_lines[selectionStart.y].substr(selectionStart.x, m_lines[selectionStart.y].length() - selectionStart.x));
-
-                String string;
-                for (std::size_t i = selectionStart.y + 1; i < selectionEnd.y; ++i)
-                    string += m_lines[i] + U"\n";
-
-                string += m_lines[selectionEnd.y].substr(0, selectionEnd.x);
-
-                m_textSelection2.setString(string);
-            }
-
-            // Set the text after the selection
-            {
-                m_textAfterSelection1.setString(
-                    m_lines[selectionEnd.y].substr(selectionEnd.x, m_lines[selectionEnd.y].length() - selectionEnd.x));
-
-                String string;
-                for (std::size_t i = selectionEnd.y + 1; i < m_lines.size(); ++i)
-                    string += m_lines[i] + U"\n";
-
-                m_textAfterSelection2.setString(string);
-            }
-        }
-
         // Check if the caret is located above or below the view
         if (m_verticalScrollbar->getPolicy() != Scrollbar::Policy::Never)
         {
@@ -1712,7 +1672,11 @@ namespace tgui
             }
         }
 
-        recalculatePositions();
+        // The text pieces are filled with the lines around the visible area, which also recalculates their positions
+        m_textWindowOutdated = true;
+        recalculateVisibleLines();
+        if (m_textWindowOutdated)
+            updateTextWindow();
 
         // Send an event when the selection changed
         if ((m_selStart != m_lastSelection.first) || (m_selEnd != m_lastSelection.second))
@@ -1724,6 +1688,94 @@ namespace tgui
             m_lastSelection.first = m_selStart;
             m_lastSelection.second = m_selEnd;
         }
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    void TextArea::updateTextWindow()
+    {
+        // The window contains the visible lines and the lines of one page above and below them, so that scrolling over a
+        // short distance doesn't require recreating the texts
+        const std::size_t pageLines = std::max<std::size_t>(m_visibleLines, 1);
+        const std::size_t first = std::min(m_topLine > pageLines ? m_topLine - pageLines : 0, m_lines.size());
+        const std::size_t end = std::min(m_topLine + (2 * pageLines) + 1, m_lines.size());
+
+        m_textWindowFirstLine = first;
+        m_textWindowEndLine = end;
+        m_textWindowOutdated = false;
+
+        if (m_selStart == m_selEnd)
+        {
+            m_textBeforeSelection.setString(joinLines(m_lines, first, end));
+            m_textSelection1.setString(U"");
+            m_textSelection2.setString(U"");
+            m_textAfterSelection1.setString(U"");
+            m_textAfterSelection2.setString(U"");
+        }
+        else // Some text is selected
+        {
+            auto selectionStart = m_selStart;
+            auto selectionEnd = m_selEnd;
+
+            if ((m_selStart.y > m_selEnd.y) || ((m_selStart.y == m_selEnd.y) && (m_selStart.x > m_selEnd.x)))
+                std::swap(selectionStart, selectionEnd);
+
+            const bool selectionStartInWindow = (selectionStart.y >= first) && (selectionStart.y < end);
+            const bool selectionEndInWindow = (selectionEnd.y >= first) && (selectionEnd.y < end);
+
+            // Set the text before the selection
+            {
+                String string;
+                if (selectionStart.y >= first)
+                    string = joinLines(m_lines, first, std::min(selectionStart.y, end));
+                if (selectionStartInWindow)
+                    string += m_lines[selectionStart.y].substr(0, selectionStart.x);
+
+                m_textBeforeSelection.setString(string);
+            }
+
+            // Set the selected text
+            if (selectionStart.y == selectionEnd.y)
+            {
+                if (selectionStartInWindow)
+                    m_textSelection1.setString(m_lines[selectionStart.y].substr(selectionStart.x, selectionEnd.x - selectionStart.x));
+                else
+                    m_textSelection1.setString(U"");
+
+                m_textSelection2.setString(U"");
+            }
+            else
+            {
+                if (selectionStartInWindow)
+                    m_textSelection1.setString(m_lines[selectionStart.y].substr(selectionStart.x));
+                else
+                    m_textSelection1.setString(U"");
+
+                String string;
+                const std::size_t middleFirst = std::max(selectionStart.y + 1, first);
+                const std::size_t middleEnd = std::min(selectionEnd.y, end);
+                if (middleFirst < middleEnd)
+                    string = joinLines(m_lines, middleFirst, middleEnd);
+                if (selectionEndInWindow)
+                    string += m_lines[selectionEnd.y].substr(0, selectionEnd.x);
+
+                m_textSelection2.setString(string);
+            }
+
+            // Set the text after the selection
+            if (selectionEndInWindow)
+                m_textAfterSelection1.setString(m_lines[selectionEnd.y].substr(selectionEnd.x));
+            else
+                m_textAfterSelection1.setString(U"");
+
+            const std::size_t afterFirst = std::max(selectionEnd.y + 1, first);
+            if (afterFirst < end)
+                m_textAfterSelection2.setString(joinLines(m_lines, afterFirst, end));
+            else
+                m_textAfterSelection2.setString(U"");
+        }
+
+        recalculatePositions();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1767,12 +1819,14 @@ namespace tgui
 
         const float textOffset = Text::getExtraHorizontalPadding(m_fontCached, m_textSizeCached);
 
-        // Calculate the position of the text objects
+        // Calculate the position of the text objects. They only contain the lines inside the text window.
+        const std::size_t first = m_textWindowFirstLine;
+        const std::size_t end = m_textWindowEndLine;
         m_selectionRects.clear();
-        m_textBeforeSelection.setPosition({textOffset, 0});
+        m_textBeforeSelection.setPosition({textOffset, static_cast<float>(first) * m_lineHeight});
         m_defaultText.setPosition({textOffset, 0});
 
-        if (m_selStart != m_selEnd)
+        if ((m_selStart != m_selEnd) && (first < end))
         {
             auto selectionStart = m_selStart;
             auto selectionEnd = m_selEnd;
@@ -1780,37 +1834,46 @@ namespace tgui
             if ((m_selStart.y > m_selEnd.y) || ((m_selStart.y == m_selEnd.y) && (m_selStart.x > m_selEnd.x)))
                 std::swap(selectionStart, selectionEnd);
 
+            // The lines may already have changed while the selection hasn't been updated yet, in which case the kerning
+            // doesn't matter as the positions are calculated again once the selection is updated
             float kerningSelectionStart = 0;
-            if ((selectionStart.x > 0) && (selectionStart.x < m_lines[selectionStart.y].length()))
+            if ((selectionStart.y < m_lines.size()) && (selectionStart.x > 0)
+                && (selectionStart.x < m_lines[selectionStart.y].length()))
                 kerningSelectionStart = m_fontCached.getKerning(m_lines[selectionStart.y][selectionStart.x - 1],
                                                                 m_lines[selectionStart.y][selectionStart.x],
                                                                 m_textSizeCached,
                                                                 false);
 
             float kerningSelectionEnd = 0;
-            if ((selectionEnd.x > 0) && (selectionEnd.x < m_lines[selectionEnd.y].length()))
+            if ((selectionEnd.y < m_lines.size()) && (selectionEnd.x > 0) && (selectionEnd.x < m_lines[selectionEnd.y].length()))
                 kerningSelectionEnd = m_fontCached.getKerning(m_lines[selectionEnd.y][selectionEnd.x - 1],
                                                               m_lines[selectionEnd.y][selectionEnd.x],
                                                               m_textSizeCached,
                                                               false);
 
-            if (selectionStart.x > 0)
+            const bool selectionStartInWindow = (selectionStart.y >= first) && (selectionStart.y < end);
+
+            // The text before the selection ends with the part of the line in front of the selection, if that line is in
+            // the window. The selected text on that line starts where that part ends.
+            if ((selectionStart.x > 0) && selectionStartInWindow)
             {
                 m_textSelection1.setPosition(
                     {textOffset + m_textBeforeSelection.findCharacterPos(m_textBeforeSelection.getString().length()).x
                          + kerningSelectionStart,
-                     m_textBeforeSelection.getPosition().y + (selectionStart.y * m_lineHeight)});
+                     static_cast<float>(selectionStart.y) * m_lineHeight});
             }
             else
-                m_textSelection1.setPosition({textOffset, m_textBeforeSelection.getPosition().y + (selectionStart.y * m_lineHeight)});
+                m_textSelection1.setPosition({textOffset, static_cast<float>(selectionStart.y) * m_lineHeight});
 
-            m_textSelection2.setPosition({textOffset, static_cast<float>((selectionStart.y + 1) * m_lineHeight)});
+            m_textSelection2.setPosition({textOffset, static_cast<float>(std::max(selectionStart.y + 1, first)) * m_lineHeight});
 
-            if (!m_textSelection2.getString().empty() || (selectionEnd.x == 0))
+            // The selected text on the last line of the selection ends where the text after the selection starts.
+            // The second selected text ends with that line if the selection covers multiple lines.
+            if (selectionStart.y != selectionEnd.y)
             {
                 m_textAfterSelection1.setPosition(
                     {textOffset + m_textSelection2.findCharacterPos(m_textSelection2.getString().length()).x + kerningSelectionEnd,
-                     m_textSelection2.getPosition().y + ((selectionEnd.y - selectionStart.y - 1) * m_lineHeight)});
+                     static_cast<float>(selectionEnd.y) * m_lineHeight});
             }
             else
                 m_textAfterSelection1.setPosition(
@@ -1818,59 +1881,53 @@ namespace tgui
                          + kerningSelectionEnd,
                      m_textSelection1.getPosition().y});
 
-            m_textAfterSelection2.setPosition({textOffset, static_cast<float>(selectionEnd.y + 1) * m_lineHeight});
+            m_textAfterSelection2.setPosition({textOffset, static_cast<float>(std::max(selectionEnd.y + 1, first)) * m_lineHeight});
 
-            // Recalculate the selection rectangles
+            // Recalculate the selection rectangles of the lines inside the window. The rectangles of all lines except the
+            // last line of the selection include some extra space behind the line, to show that the newline is selected.
+            /// TODO: Implement a way to calculate text size without creating a text object?
+            Text tempText;
+            tempText.setFont(m_fontCached);
+            tempText.setCharacterSize(getTextSize());
+            const std::size_t lastRectLine = std::min(selectionEnd.y, end - 1);
+            for (std::size_t i = std::max(selectionStart.y, first); i <= lastRectLine; ++i)
             {
-                m_selectionRects.emplace_back(m_textSelection1.getPosition().x,
-                                              static_cast<float>(selectionStart.y) * m_lineHeight,
-                                              0.f,
-                                              m_lineHeight);
-
-                if (!m_lines[selectionStart.y].empty())
+                FloatRect rect{0.f, static_cast<float>(i) * m_lineHeight, 0.f, m_lineHeight};
+                if (i == selectionStart.y)
                 {
-                    m_selectionRects.back().width = m_textSelection1.findCharacterPos(m_textSelection1.getString().length()).x;
+                    rect.left = m_textSelection1.getPosition().x;
+                    if (!m_lines[i].empty())
+                    {
+                        rect.width = m_textSelection1.findCharacterPos(m_textSelection1.getString().length()).x;
 
-                    // There is kerning when the selection is on just this line
-                    if (selectionStart.y == selectionEnd.y)
-                        m_selectionRects.back().width += kerningSelectionEnd;
+                        // There is kerning when the selection is on just this line
+                        if (selectionStart.y == selectionEnd.y)
+                            rect.width += kerningSelectionEnd;
+                    }
                 }
-
-                /// TODO: Implement a way to calculate text size without creating a text object?
-                Text tempText;
-                tempText.setFont(m_fontCached);
-                tempText.setCharacterSize(getTextSize());
-                for (std::size_t i = selectionStart.y + 1; i < selectionEnd.y; ++i)
+                else if (i < selectionEnd.y)
                 {
-                    m_selectionRects.back().width += textOffset;
-                    m_selectionRects.emplace_back(m_textSelection2.getPosition().x - textOffset,
-                                                  static_cast<float>(i) * m_lineHeight,
-                                                  textOffset,
-                                                  m_lineHeight);
-
+                    rect.width = textOffset;
                     if (!m_lines[i].empty())
                     {
                         tempText.setString(m_lines[i]);
-                        m_selectionRects.back().width += tempText.findCharacterPos(tempText.getString().length()).x;
+                        rect.width += tempText.findCharacterPos(tempText.getString().length()).x;
                     }
                 }
-
-                if (selectionStart.y != selectionEnd.y)
+                else // Last line of a selection with multiple lines
                 {
-                    m_selectionRects.back().width += textOffset;
-
-                    if (!m_textSelection2.getString().empty())
+                    rect.width = textOffset;
+                    if (selectionEnd.x > 0)
                     {
-                        tempText.setString(m_lines[selectionEnd.y].substr(0, selectionEnd.x));
-                        m_selectionRects.emplace_back(m_textSelection2.getPosition().x - textOffset,
-                                                      static_cast<float>(selectionEnd.y) * m_lineHeight,
-                                                      textOffset + tempText.findCharacterPos(tempText.getString().length()).x
-                                                          + kerningSelectionEnd,
-                                                      m_lineHeight);
+                        tempText.setString(m_lines[i].substr(0, selectionEnd.x));
+                        rect.width += tempText.findCharacterPos(tempText.getString().length()).x + kerningSelectionEnd;
                     }
-                    else
-                        m_selectionRects.emplace_back(0.f, static_cast<float>(selectionEnd.y) * m_lineHeight, textOffset, m_lineHeight);
                 }
+
+                if (i < selectionEnd.y)
+                    rect.width += textOffset;
+
+                m_selectionRects.push_back(rect);
             }
         }
 
@@ -1930,6 +1987,11 @@ namespace tgui
         if (m_verticalScrollbar->isShown())
             m_verticalScrollbar->setPosition(
                 {getSize().x - m_bordersCached.getRight() - m_verticalScrollbar->getSize().x, m_bordersCached.getTop()});
+
+        // The texts only contain the lines around the visible area, so they have to be updated when scrolling further
+        const std::size_t visibleEnd = std::min(m_topLine + m_visibleLines, m_lines.size());
+        if (m_textWindowOutdated || (m_topLine < m_textWindowFirstLine) || (visibleEnd > m_textWindowEndLine))
+            updateTextWindow();
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

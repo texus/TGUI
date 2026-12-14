@@ -519,6 +519,12 @@ namespace tgui
         void updateSelectionTexts();
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // Fills the five text pieces with the lines around the visible area. Lines further away aren't placed in the
+        // texts, so that drawing and measuring the texts doesn't depend on the length of the entire text.
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        void updateTextWindow();
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         // Handles "Ctrl+Backspace" key press (or equivalent on macOS)
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         void deleteWordLeft();
@@ -623,7 +629,7 @@ namespace tgui
         void recalculatePositions();
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-        // Recalculates which lines are currently visible.
+        // Recalculates which lines are currently visible, and updates the texts when they don't contain all those lines.
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         void recalculateVisibleLines();
 
@@ -667,6 +673,14 @@ namespace tgui
         /// @param orientation  Vertical or Horizontal depending on which scrollbar triggered the callback
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         void scrollbarPolicyChanged(Orientation orientation) override;
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        /// @brief Called when the value of one of the scrollbars has been changed calling either
+        ///        getVerticalScrollbar()->setValue(...) or getHorizontalScrollbar()->setValue(...)
+        ///
+        /// @param orientation  Vertical or Horizontal depending on which scrollbar triggered the callback
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        void scrollbarValueChanged(Orientation orientation) override;
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         // Makes a copy of the widget
@@ -726,6 +740,11 @@ namespace tgui
         Text m_textAfterSelection1;
         Text m_textAfterSelection2;
         Text m_defaultText;
+
+        // Range of lines that is placed in the text pieces and for which the selection rectangles are calculated
+        std::size_t m_textWindowFirstLine = 0;
+        std::size_t m_textWindowEndLine = 0;
+        bool m_textWindowOutdated = true;
 
         std::vector<FloatRect> m_selectionRects;
 

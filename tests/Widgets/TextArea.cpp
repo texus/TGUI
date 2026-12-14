@@ -909,6 +909,42 @@ TEST_CASE("[TextArea]")
                 REQUIRE_NOTHROW(textArea->enableMonospacedFontOptimization(false));
             }
         }
+
+        SECTION("Long text")
+        {
+            // Only the lines near the visible area are drawn, so the selection has to look the same when it starts or ends
+            // far outside the visible area
+            tgui::String text;
+            for (unsigned int i = 0; i < 300; ++i)
+                text += "Line " + tgui::String::fromNumber(i) + ((i % 4 == 0) ? " is long enough to be word wrapped\n" : "\n");
+            textArea->setText(text);
+
+            const std::size_t visibleLine = text.find("Line 152 ");
+            const std::size_t lineFarAbove = text.find("Line 20 ");
+            const std::size_t lineFarBelow = text.find("Line 280 ");
+            REQUIRE(visibleLine != tgui::String::npos);
+            REQUIRE(lineFarAbove != tgui::String::npos);
+            REQUIRE(lineFarBelow != tgui::String::npos);
+
+            SECTION("Selection starts above the visible area")
+            {
+                textArea->setSelectedText(lineFarAbove + 2, visibleLine + 3);
+                TEST_DRAW("TextArea_LongTextSelectionFromAbove.png")
+            }
+
+            SECTION("Selection ends below the visible area")
+            {
+                textArea->setSelectedText(lineFarBelow + 2, visibleLine + 3);
+                TEST_DRAW("TextArea_LongTextSelectionToBelow.png")
+            }
+
+            SECTION("Scrolled without selection")
+            {
+                textArea->setCaretPosition(visibleLine);
+                textArea->getVerticalScrollbar()->setValue(textArea->getVerticalScrollbar()->getValue() + 37);
+                TEST_DRAW("TextArea_LongTextScrolled.png")
+            }
+        }
     }
 
     SECTION("Bug Fixes")
