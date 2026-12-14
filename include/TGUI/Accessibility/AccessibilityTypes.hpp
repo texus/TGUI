@@ -175,6 +175,10 @@ namespace tgui
             bool selectionContainer = false;                   // Does it contain items that can be selected?
             bool multipleSelection = false;                    // Can more than one item be selected at the same time?
             bool selectionRequired = false;                    // Must an item always be selected?
+
+            // Set by the caller instead of the handler: false when the value isn't needed. Handlers may then leave the value
+            // empty, which avoids copying the entire text of e.g. a text area when only the role or name is needed.
+            bool valueNeeded = true;
         };
     } // namespace priv
 } // namespace tgui

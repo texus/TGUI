@@ -70,7 +70,8 @@ namespace tgui
 
             const auto& textArea = static_cast<const TextArea&>(widget);
             state.role = AccessibleRole::MultiLineEdit;
-            state.value = textArea.getText();
+            if (state.valueNeeded) // Copying the text is skipped when possible, as the text can be long
+                state.value = textArea.getText();
             state.hasText = true;
             state.readOnly = textArea.isReadOnly();
             return true;

@@ -76,6 +76,10 @@ namespace tgui
             // Converts a rectangle from gui coordinates to screen coordinates
             [[nodiscard]] UiaRect mapGuiToScreen(const FloatRect& rect) const;
 
+            // Converts multiple rectangles from gui coordinates to screen coordinates. The position of the window is only
+            // looked up once, which matters when converting e.g. the position of every line in a long text.
+            [[nodiscard]] std::vector<UiaRect> mapGuiToScreen(const std::vector<FloatRect>& rects) const;
+
             // Converts a point from screen coordinates to gui coordinates
             [[nodiscard]] Vector2f mapScreenToGui(double x, double y) const;
 
@@ -123,6 +127,9 @@ namespace tgui
 
             // Raises a property changed event on the provider of the object
             void raisePropertyChangedEvent(UiaElementProvider& provider, AccessibleProperty property);
+
+            // Converts a rectangle from gui coordinates to screen coordinates, given the position of the window on the screen
+            [[nodiscard]] UiaRect mapGuiToScreen(const FloatRect& rect, POINT windowOrigin) const;
 
         private:
             HWND m_window = nullptr;

@@ -104,6 +104,7 @@ namespace tgui
                 return true;
 
             AccessibleState state;
+            state.valueNeeded = false;
             return AccessibleWidgetHandler::getHandler(*widget).getState(*widget, m_part, state);
         }
 
@@ -120,6 +121,18 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+        AccessibleState AccessibleObject::getStateWithoutValue() const
+        {
+            AccessibleState state;
+            state.valueNeeded = false;
+            if (const auto widget = getWidget())
+                AccessibleWidgetHandler::getHandler(*widget).getState(*widget, m_part, state);
+
+            return state;
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
         AccessibleRole AccessibleObject::getRole() const
         {
             // A role that was explicitly set on the widget has priority over the role that is based on the widget type
@@ -127,7 +140,7 @@ namespace tgui
             if (widget && m_part.empty() && (widget->getAccessibleRole() != AccessibleRole::Default))
                 return widget->getAccessibleRole();
 
-            return getState().role;
+            return getStateWithoutValue().role;
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -142,7 +155,7 @@ namespace tgui
             if (m_part.empty() && !widget->getAccessibleName().empty())
                 return widget->getAccessibleName();
 
-            const String name = getState().name;
+            const String name = getStateWithoutValue().name;
             if (!name.empty() || !m_part.empty())
                 return name;
 
@@ -160,7 +173,7 @@ namespace tgui
         AccessibleObject::Ptr AccessibleObject::getLabel() const
         {
             const auto widget = getWidget();
-            if (!widget || !m_part.empty() || !widget->getAccessibleName().empty() || !getState().name.empty())
+            if (!widget || !m_part.empty() || !widget->getAccessibleName().empty() || !getStateWithoutValue().name.empty())
                 return nullptr;
 
             const Container* parent = widget->getParent();
@@ -196,7 +209,7 @@ namespace tgui
             if (m_part.empty() && !widget->getAccessibleDescription().empty())
                 return widget->getAccessibleDescription();
 
-            return getState().description;
+            return getStateWithoutValue().description;
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -315,7 +328,7 @@ namespace tgui
                 return false;
 
             // A widget inside a disabled container doesn't receive any events, so it is disabled as well
-            if (m_part.empty() ? !widget->isEnabled() : !getState().enabled)
+            if (m_part.empty() ? !widget->isEnabled() : !getStateWithoutValue().enabled)
                 return false;
 
             const auto parent = getParent();
@@ -330,7 +343,7 @@ namespace tgui
             if (!widget)
                 return true;
 
-            if (m_part.empty() ? !widget->isVisible() : getState().offscreen)
+            if (m_part.empty() ? !widget->isVisible() : getStateWithoutValue().offscreen)
                 return true;
 
             const auto parent = getParent();
@@ -346,7 +359,7 @@ namespace tgui
                 return false;
 
             if (!m_part.empty())
-                return getState().focusable;
+                return getStateWithoutValue().focusable;
 
             // Widgets that only display something can technically be focused, but users can never give them focus
             const AccessibleRole role = getRole();
@@ -462,7 +475,7 @@ namespace tgui
         {
             for (auto ancestor = getParent(); ancestor; ancestor = ancestor->getParent())
             {
-                if (ancestor->getState().selectionContainer)
+                if (ancestor->getStateWithoutValue().selectionContainer)
                     return ancestor;
             }
 
@@ -623,6 +636,29 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+        std::vector<FloatRect> AccessibleObject::getCharacterBounds(const std::vector<std::size_t>& indices) const
+        {
+            const auto widget = getWidget();
+            if (!widget)
+                return std::vector<FloatRect>(indices.size());
+
+            // The handler and the position of the widget are the same for every character
+            const AccessibleWidgetHandler& handler = AccessibleWidgetHandler::getHandler(*widget);
+            const Vector2f widgetPosition = getAbsoluteWidgetPosition();
+
+            std::vector<FloatRect> boundsList;
+            boundsList.reserve(indices.size());
+            for (const std::size_t index : indices)
+            {
+                const FloatRect bounds = handler.getCharacterBounds(*widget, index);
+                boundsList.emplace_back(widgetPosition + bounds.getPosition(), bounds.getSize());
+            }
+
+            return boundsList;
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
         std::size_t AccessibleObject::getTextIndexAtPosition(Vector2f pos) const
         {
             const auto widget = getWidget();
@@ -724,7 +760,7 @@ namespace tgui
 
         void AccessibleObject::addSelectedDescendants(std::vector<Ptr>& selectedObjects)
         {
-            const AccessibleState state = getState();
+            const AccessibleState state = getStateWithoutValue();
             if (state.selectable && state.selected)
                 selectedObjects.push_back(shared_from_this());
 

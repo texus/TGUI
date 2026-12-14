@@ -236,6 +236,31 @@ namespace tgui
             if (!ClientToScreen(m_window, &windowOrigin))
                 return {};
 
+            return mapGuiToScreen(rect, windowOrigin);
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+        std::vector<UiaRect> AccessibilityBackendUIA::mapGuiToScreen(const std::vector<FloatRect>& rects) const
+        {
+            std::vector<UiaRect> screenRects(rects.size());
+            if (!m_window)
+                return screenRects;
+
+            POINT windowOrigin = {0, 0};
+            if (!ClientToScreen(m_window, &windowOrigin))
+                return screenRects;
+
+            for (std::size_t i = 0; i < rects.size(); ++i)
+                screenRects[i] = mapGuiToScreen(rects[i], windowOrigin);
+
+            return screenRects;
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+        UiaRect AccessibilityBackendUIA::mapGuiToScreen(const FloatRect& rect, POINT windowOrigin) const
+        {
             const BackendGui& gui = m_tree.getGui();
             const Vector2f topLeft = gui.mapCoordsToPixel(rect.getPosition());
             const Vector2f bottomRight = gui.mapCoordsToPixel(rect.getPosition() + rect.getSize());

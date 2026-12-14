@@ -89,6 +89,10 @@ namespace tgui
             // Returns the state of the widget or part, as filled in by the widget
             [[nodiscard]] AccessibleState getState() const;
 
+            // Returns the state like getState, except that the value may be missing. This should be used when the value isn't
+            // needed, as the value can be the entire text of a text area.
+            [[nodiscard]] AccessibleState getStateWithoutValue() const;
+
             // Returns the role of the object
             [[nodiscard]] AccessibleRole getRole() const;
 
@@ -179,6 +183,10 @@ namespace tgui
 
             // Returns the bounding rectangle of a character in gui coordinates
             [[nodiscard]] FloatRect getCharacterBounds(std::size_t index) const;
+
+            // Returns the bounding rectangles of multiple characters in gui coordinates. This is faster than requesting the
+            // characters one by one, which matters when e.g. the start of every line in a long text is needed.
+            [[nodiscard]] std::vector<FloatRect> getCharacterBounds(const std::vector<std::size_t>& indices) const;
 
             // Returns the index of the character closest to the given position in gui coordinates
             [[nodiscard]] std::size_t getTextIndexAtPosition(Vector2f pos) const;

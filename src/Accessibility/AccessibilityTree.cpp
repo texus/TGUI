@@ -394,7 +394,7 @@ namespace tgui
                 if ((queuedEvent.event == AccessibleEvent::PropertyChanged)
                     && (queuedEvent.property == AccessibleProperty::ExpandState) && queuedEvent.part.empty())
                 {
-                    const auto expandState = object->getState().expandState;
+                    const auto expandState = object->getStateWithoutValue().expandState;
                     if (expandState && (*expandState == AccessibleExpandState::Expanded))
                         m_widgetWithOpenPopup = queuedEvent.widget;
                     else if (m_widgetWithOpenPopup.lock() == widget)

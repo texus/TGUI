@@ -58,7 +58,8 @@ namespace tgui
             const String& text = editBox.getText();
             const char32_t passwordChar = editBox.getPasswordCharacter();
             state.role = AccessibleRole::Edit;
-            state.value = (passwordChar != U'\0') ? String(text.length(), passwordChar) : text;
+            if (state.valueNeeded)
+                state.value = (passwordChar != U'\0') ? String(text.length(), passwordChar) : text;
             state.hasText = true;
             state.readOnly = editBox.isReadOnly();
             state.password = (passwordChar != U'\0');
