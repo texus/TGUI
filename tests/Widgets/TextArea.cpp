@@ -278,6 +278,66 @@ TEST_CASE("[TextArea]")
         REQUIRE(textArea->getLinesCount() == 4);
     }
 
+    SECTION("Lines are the same after editing as when setting the text")
+    {
+        // Only the lines around an edit are calculated again, which has to give the same result as calculating all lines
+        const auto checkEdits = [&textArea](bool wordWrap)
+        {
+            textArea->setSize(150, 300);
+            textArea->getHorizontalScrollbar()->setPolicy(
+                wordWrap ? tgui::Scrollbar::Policy::Never : tgui::Scrollbar::Policy::Automatic);
+            textArea->setText("First line\nThe second line is long enough to be wrapped\n\nFourth line");
+            textArea->setFocused(true);
+
+            const tgui::TextArea::Ptr expected = tgui::TextArea::create();
+            expected->getRenderer()->setFont("resources/DejaVuSans.ttf");
+            expected->setSize(textArea->getSize());
+            expected->getHorizontalScrollbar()->setPolicy(textArea->getHorizontalScrollbar()->getPolicy());
+
+            unsigned int random = 12345;
+            const auto nextRandom = [&random](unsigned int max)
+            {
+                random = (random * 1103515245u) + 12345u;
+                return (random >> 16) % max;
+            };
+
+            const char32_t characters[] = {U'a', U'b', U'c', U' ', U' ', U'\n'};
+            for (unsigned int edit = 0; edit < 300; ++edit)
+            {
+                textArea->setCaretPosition(nextRandom(static_cast<unsigned int>(textArea->getText().length() + 1)));
+                switch (nextRandom(5))
+                {
+                    case 0:
+                    case 1:
+                        textArea->textEntered(characters[nextRandom(6)]);
+                        break;
+                    case 2:
+                        textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Backspace, false, false));
+                        break;
+                    case 3:
+                        textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Delete, false, false));
+                        break;
+                    case 4: // Replace a selection
+                    {
+                        const std::size_t start = textArea->getCaretPosition();
+                        textArea->setSelectedText(start, start + nextRandom(12));
+                        textArea->textEntered(characters[nextRandom(6)]);
+                        break;
+                    }
+                }
+
+                expected->setText(textArea->getText());
+                REQUIRE(textArea->getLinesCount() == expected->getLinesCount());
+                for (std::size_t line = 0; line <= textArea->getLinesCount(); ++line)
+                    REQUIRE(textArea->getLineStartIndex(line) == expected->getLineStartIndex(line));
+                REQUIRE(textArea->getHorizontalScrollbar()->getMaximum() == expected->getHorizontalScrollbar()->getMaximum());
+            }
+        };
+
+        checkEdits(false);
+        checkEdits(true);
+    }
+
     SECTION("LineStartIndex and CharacterPosition")
     {
         textArea->setText("ab\ncd\n\nefgh");

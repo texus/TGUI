@@ -519,6 +519,24 @@ namespace tgui
         void updateSelectionTexts();
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // Remembers which part of the text was changed, so that the next rearrangeText call only has to split that part into
+        // lines again. The removed length is the amount of characters that were removed at the start position, the inserted
+        // length the amount of characters that were inserted there.
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        void rememberTextChange(std::size_t start, std::size_t removedLength, std::size_t insertedLength);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // Splits the entire text into lines and calculates the information about the lines
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        void splitAllLines(float maxLineWidth);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // Splits the paragraphs that contain the remembered text change into lines again, and updates the information about
+        // the other lines. Returns false when the lines have to be calculated for the entire text instead.
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        bool splitChangedLines(float maxLineWidth);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         // Fills the five text pieces with the lines around the visible area. Lines further away aren't placed in the
         // texts, so that drawing and measuring the texts doesn't depend on the length of the entire text.
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -712,8 +730,19 @@ namespace tgui
         std::vector<String> m_lines;
 
         // Index in m_text of the first character of each line, calculated together with m_lines.
-        // It is cleared when m_lines is changed without recalculating the lines.
+        // While the text is being edited, it still describes the lines as they were before the change.
         std::vector<std::size_t> m_lineStartIndices;
+
+        // Width of each line, only calculated when there is a horizontal scrollbar and the monospaced font optimization isn't used
+        std::vector<float> m_lineWidths;
+
+        // Part of the text that changed since the lines were calculated, so that only the lines around it have to be calculated
+        // again. The characters from m_changedTextStart to m_changedTextOldEnd were replaced by the characters from
+        // m_changedTextStart to m_changedTextNewEnd.
+        bool m_textChangePending = false;
+        std::size_t m_changedTextStart = 0;
+        std::size_t m_changedTextOldEnd = 0;
+        std::size_t m_changedTextNewEnd = 0;
 
         // The maximum characters (0 by default, which means no limit)
         std::size_t m_maxChars = 0;
