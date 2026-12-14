@@ -278,6 +278,50 @@ TEST_CASE("[TextArea]")
         REQUIRE(textArea->getLinesCount() == 4);
     }
 
+    SECTION("LineStartIndex and CharacterPosition")
+    {
+        textArea->setText("ab\ncd\n\nefgh");
+        REQUIRE(textArea->getLinesCount() == 4);
+        REQUIRE(textArea->getLineStartIndex(0) == 0);
+        REQUIRE(textArea->getLineStartIndex(1) == 3);
+        REQUIRE(textArea->getLineStartIndex(2) == 6);
+        REQUIRE(textArea->getLineStartIndex(3) == 7);
+        REQUIRE(textArea->getLineStartIndex(4) == 11);
+
+        // The newline at the end of a line is located behind the last character of that line
+        REQUIRE(textArea->getCharacterPosition(2).y == textArea->getCharacterPosition(0).y);
+        REQUIRE(textArea->getCharacterPosition(2).x > textArea->getCharacterPosition(1).x);
+        REQUIRE(textArea->getCharacterPosition(3).y > textArea->getCharacterPosition(2).y);
+        REQUIRE(textArea->getCharacterPosition(3).x == textArea->getCharacterPosition(0).x);
+        REQUIRE(textArea->getCharacterPosition(100) == textArea->getCharacterPosition(11));
+
+        // When lines are created by word wrap, the position between two lines belongs to the start of the next line
+        textArea->setSize(120, 300);
+        textArea->setHorizontalScrollbarPolicy(tgui::Scrollbar::Policy::Never);
+        textArea->setText("The quick brown fox jumps over the lazy dog\n\nand then it runs away into the forest");
+        const std::size_t lineCount = textArea->getLinesCount();
+        REQUIRE(lineCount > 3);
+
+        const float firstLineTop = textArea->getCharacterPosition(0).y;
+        const float lineHeight = textArea->getCharacterPosition(textArea->getLineStartIndex(1)).y - firstLineTop;
+        REQUIRE(lineHeight > 0);
+        for (std::size_t line = 0; line < lineCount; ++line)
+        {
+            const std::size_t lineStart = textArea->getLineStartIndex(line);
+            const std::size_t lineEnd = textArea->getLineStartIndex(line + 1);
+            REQUIRE(lineStart <= lineEnd);
+            REQUIRE(textArea->getCharacterPosition(lineStart).x == textArea->getCharacterPosition(0).x);
+
+            for (std::size_t i = lineStart; (i < lineEnd) || ((i == lineEnd) && (line + 1 == lineCount)); ++i)
+            {
+                const tgui::Vector2f pos = textArea->getCharacterPosition(i);
+                REQUIRE(pos.y == Approx(firstLineTop + static_cast<float>(line) * lineHeight));
+                if (i > lineStart)
+                    REQUIRE(pos.x > textArea->getCharacterPosition(i - 1).x);
+            }
+        }
+    }
+
     SECTION("TabString")
     {
         REQUIRE(textArea->getTabString() == "\t");

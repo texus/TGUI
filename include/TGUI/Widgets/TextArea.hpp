@@ -697,6 +697,10 @@ namespace tgui
 
         std::vector<String> m_lines;
 
+        // Index in m_text of the first character of each line, calculated together with m_lines.
+        // It is cleared when m_lines is changed without recalculating the lines.
+        std::vector<std::size_t> m_lineStartIndices;
+
         // The maximum characters (0 by default, which means no limit)
         std::size_t m_maxChars = 0;
 

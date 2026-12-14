@@ -350,7 +350,22 @@ namespace tgui
 
     Vector2f TextArea::getCharacterPosition(std::size_t index) const
     {
-        const Vector2<std::size_t> pos = findLineAndColumn(m_lines, m_text, index);
+        // There are no lines until the text area has a font
+        if (m_lines.empty())
+            return {m_bordersCached.getLeft() + m_paddingCached.getLeft(), m_bordersCached.getTop() + m_paddingCached.getTop()};
+
+        Vector2<std::size_t> pos;
+        if (m_lineStartIndices.size() == m_lines.size())
+        {
+            // The character is located on the last line that starts in front of it. When a line ends due to word wrapping,
+            // the next line starts at the same index, so the position between the lines belongs to the start of the next line.
+            index = std::min(index, m_text.length());
+            const auto it = std::upper_bound(m_lineStartIndices.begin(), m_lineStartIndices.end(), index);
+            pos.y = static_cast<std::size_t>(it - m_lineStartIndices.begin()) - 1;
+            pos.x = index - m_lineStartIndices[pos.y];
+        }
+        else
+            pos = findLineAndColumn(m_lines, m_text, index);
 
         float x = m_bordersCached.getLeft() + m_paddingCached.getLeft() - static_cast<float>(m_horizontalScrollbar->getValue());
         if (m_fontCached)
@@ -414,6 +429,9 @@ namespace tgui
     {
         if (lineIndex >= m_lines.size())
             return m_text.length();
+
+        if (m_lineStartIndices.size() == m_lines.size())
+            return m_lineStartIndices[lineIndex];
 
         return getIndexOfSelectionPos({0, lineIndex});
     }
@@ -853,6 +871,7 @@ namespace tgui
 
             m_text.insert(caretPosition, 1, key);
             m_lines[m_selEnd.y].insert(m_selEnd.x, 1, key);
+            m_lineStartIndices.clear();
 
             // Increment the caret position, unless you type a newline at the start of a line while that line only existed due to word wrapping
             if ((key != U'\n') || (m_selEnd.x > 0) || (m_selEnd.y == 0) || m_lines[m_selEnd.y - 1].empty()
@@ -1073,6 +1092,7 @@ namespace tgui
         // Insert string.
         m_text.insert(getSelectionEnd(), text);
         m_lines[m_selEnd.y].insert(m_selEnd.x, text);
+        m_lineStartIndices.clear();
 
         m_selEnd.x += text.length();
         m_selStart = m_selEnd;
@@ -1425,6 +1445,19 @@ namespace tgui
             }
 
             searchPosStart = newLinePos + 1;
+        }
+
+        // Store where each line starts, so that it doesn't have to be calculated by counting the lengths of all lines in front
+        // of it. The indices are calculated in the same way as in getIndexOfSelectionPos.
+        m_lineStartIndices.clear();
+        m_lineStartIndices.reserve(m_lines.size());
+        std::size_t lineStart = 0;
+        for (const auto& line : m_lines)
+        {
+            m_lineStartIndices.push_back(lineStart);
+            lineStart += line.length();
+            if ((lineStart < m_text.length()) && (m_text[lineStart] == U'\n'))
+                lineStart += 1;
         }
 
         if ((m_horizontalScrollbar->getPolicy() != Scrollbar::Policy::Never) && m_monospacedFontOptimizationEnabled)
