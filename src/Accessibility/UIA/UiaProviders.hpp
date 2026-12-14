@@ -72,6 +72,35 @@ namespace tgui
         class UiaElementProvider;
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        // Positions of the characters of a text in screen coordinates, as they were when the snapshot was created.
+        //
+        // Only the characters on visible lines are stored exactly, as the text pattern clips everything to the visible area.
+        // Characters on other lines are reported at the start of their line, which is enough to know which lines are visible.
+        // Storing one entry per line instead of per character keeps the memory small for long texts.
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        struct UiaCharacterBounds
+        {
+            static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+
+            struct Line
+            {
+                std::size_t first = 0; // Index of the first character on the line
+                std::size_t last = 0;  // Index of the last position on the line, which is the start of the next line
+                FloatRect firstBounds; // Bounds of the first character on the line
+                std::size_t exactBoundsOffset = npos; // Position in exactBounds of the second character, or npos if not visible
+            };
+
+            // Returns the bounds of the character at the index, or of the position behind the text when the index is too large
+            [[nodiscard]] FloatRect get(std::size_t index) const;
+
+            std::size_t textLength = 0;
+            FloatRect firstBounds;              // Bounds of the first character
+            FloatRect lastBounds;               // Bounds of the position behind the last character
+            std::vector<Line> lines;            // Ordered by the index of their first character
+            std::vector<FloatRect> exactBounds; // Bounds of the characters on the visible lines, except for their first character
+        };
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         // State of an accessible object as it was when the gui thread last updated it.
         //
         // UI Automation calls the providers on its own threads, which aren't allowed to access the widgets. The providers
@@ -89,7 +118,9 @@ namespace tgui
             // Accessors with the same names as in AccessibleObject, which are used by the text range functions
             [[nodiscard]] const String& getText() const
             {
-                return text;
+                // The value of an object with text is its text, so the text isn't stored a second time
+                static const String emptyText;
+                return state.value ? *state.value : emptyText;
             }
 
             [[nodiscard]] const std::vector<std::pair<std::size_t, std::size_t>>& getTextLines() const
@@ -117,13 +148,12 @@ namespace tgui
             UiaElementProvider* labeledBy = nullptr;         // Holds a reference, the label that names the element
             std::vector<UiaElementProvider*> children;       // Holds a reference to each child
 
-            // Only filled in when the state has text
-            String text;
+            // Only filled in when the state has text. The text itself is the value of the state.
             std::pair<std::size_t, std::size_t> textSelection;
             std::vector<std::pair<std::size_t, std::size_t>> textLines;
             AccessibleTextAttributes textAttributes;
-            std::shared_ptr<const std::vector<FloatRect>> characterBounds; // Screen coordinates, one more than characters
-            FloatRect visibleTextArea;                                        // Screen coordinates
+            std::shared_ptr<const UiaCharacterBounds> characterBounds;
+            FloatRect visibleTextArea; // Screen coordinates
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////

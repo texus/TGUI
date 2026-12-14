@@ -84,10 +84,10 @@ namespace
     // Returns the bounds of a character in screen coordinates, as they were stored in the snapshot
     [[nodiscard]] tgui::FloatRect getCharacterBounds(const tgui::priv::UiaElementSnapshot& text, std::size_t index)
     {
-        if (!text.characterBounds || text.characterBounds->empty())
+        if (!text.characterBounds)
             return {};
 
-        return (*text.characterBounds)[std::min(index, text.characterBounds->size() - 1)];
+        return text.characterBounds->get(index);
     }
 
     // Converts a rectangle that TGUI uses into a rectangle that UI Automation uses

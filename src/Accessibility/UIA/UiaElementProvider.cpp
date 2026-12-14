@@ -192,6 +192,35 @@ namespace tgui
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+        FloatRect UiaCharacterBounds::get(std::size_t index) const
+        {
+            if (index >= textLength)
+                return lastBounds;
+
+            // The character belongs to the last line that starts in front of it. When a line ends due to word wrapping, the
+            // next line starts at the last position of the line, which then belongs to the next line.
+            const auto it = std::upper_bound(lines.begin(),
+                                             lines.end(),
+                                             index,
+                                             [](std::size_t value, const Line& line) { return value < line.first; });
+            if (it == lines.begin())
+                return firstBounds;
+
+            const Line& line = *(it - 1);
+            if (index == line.first)
+                return line.firstBounds;
+            if (index > line.last)
+                return firstBounds;
+
+            if (line.exactBoundsOffset != npos)
+                return exactBounds[line.exactBoundsOffset + (index - line.first - 1)];
+
+            return {line.firstBounds.left, line.firstBounds.top, 0, line.firstBounds.height};
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
         UiaElementProvider::UiaElementProvider(AccessibilityBackendUIA& backend, AccessibleObject::Ptr object) :
             m_backend{&backend},
             m_window{backend.getWindowHandle()},
@@ -281,7 +310,6 @@ namespace tgui
 
                 if (snapshot->state.hasText)
                 {
-                    snapshot->text = object->getText();
                     snapshot->textSelection = object->getTextSelection();
                     snapshot->textLines = object->getTextLines();
                     snapshot->textAttributes = object->getTextAttributes();
@@ -289,44 +317,50 @@ namespace tgui
 
                     // Finding the position of every character is expensive, so the positions of the previous snapshot are
                     // reused when the text didn't change and neither the first nor the last character moved
-                    const std::size_t textLength = snapshot->text.length();
+                    const String& text = snapshot->getText();
+                    const std::size_t textLength = text.length();
                     const FloatRect firstBounds = toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(0)));
                     const FloatRect lastBounds = toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(textLength)));
                     const auto previousSnapshot = getSnapshot();
-                    if (previousSnapshot && previousSnapshot->characterBounds && (previousSnapshot->text == snapshot->text)
-                        && (previousSnapshot->characterBounds->front() == firstBounds)
-                        && (previousSnapshot->characterBounds->back() == lastBounds))
+                    if (previousSnapshot && previousSnapshot->characterBounds
+                        && (previousSnapshot->characterBounds->firstBounds == firstBounds)
+                        && (previousSnapshot->characterBounds->lastBounds == lastBounds) && (previousSnapshot->getText() == text))
                     {
                         snapshot->characterBounds = previousSnapshot->characterBounds;
                     }
                     else
                     {
-                        // Only the characters on visible lines are needed exactly, as the text pattern clips everything to
-                        // the visible area. Characters on other lines get the position of their line start, which is enough
-                        // to know which lines are visible. This keeps long texts from being measured character by character.
-                        auto characterBounds = std::make_shared<std::vector<FloatRect>>(textLength + 1, firstBounds);
+                        auto characterBounds = std::make_shared<UiaCharacterBounds>();
+                        characterBounds->textLength = textLength;
+                        characterBounds->firstBounds = firstBounds;
+                        characterBounds->lastBounds = lastBounds;
+                        characterBounds->lines.reserve(snapshot->textLines.size());
+
                         const FloatRect& visibleArea = snapshot->visibleTextArea;
-                        for (const auto& line : snapshot->textLines)
+                        for (const auto& textLine : snapshot->textLines)
                         {
-                            const std::size_t lineEnd = std::min(line.second, textLength);
-                            if (line.first > lineEnd)
+                            UiaCharacterBounds::Line line;
+                            line.first = textLine.first;
+                            line.last = std::min(textLine.second, textLength);
+                            if (line.first > line.last)
                                 continue;
 
-                            const FloatRect lineStartBounds = toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(line.first)));
-                            const bool lineVisible = (lineStartBounds.top + lineStartBounds.height > visibleArea.top)
-                                                     && (lineStartBounds.top < visibleArea.top + visibleArea.height);
-
-                            (*characterBounds)[line.first] = lineStartBounds;
-                            for (std::size_t i = line.first + 1; i <= lineEnd; ++i)
+                            line.firstBounds = toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(line.first)));
+                            const bool lineVisible = (line.firstBounds.top + line.firstBounds.height > visibleArea.top)
+                                                     && (line.firstBounds.top < visibleArea.top + visibleArea.height);
+                            if (lineVisible)
                             {
-                                if (lineVisible)
-                                    (*characterBounds)[i] = toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(i)));
-                                else
-                                    (*characterBounds)[i] = {lineStartBounds.left, lineStartBounds.top, 0, lineStartBounds.height};
+                                line.exactBoundsOffset = characterBounds->exactBounds.size();
+                                for (std::size_t i = line.first + 1; i <= line.last; ++i)
+                                {
+                                    characterBounds->exactBounds.push_back(
+                                        toFloatRect(m_backend->mapGuiToScreen(object->getCharacterBounds(i))));
+                                }
                             }
+
+                            characterBounds->lines.push_back(line);
                         }
 
-                        (*characterBounds)[textLength] = lastBounds;
                         snapshot->characterBounds = std::move(characterBounds);
                     }
                 }
