@@ -407,4 +407,25 @@ TEST_CASE("[Accessibility]")
         REQUIRE(listener.count(AccessibleEvent::FocusChanged, spinTextObject) == 0);
         REQUIRE(listener.countProperty(AccessibleProperty::Value, spinTextObject) == 3);
     }
+
+    SECTION("Character bounds in a text area")
+    {
+        auto textArea = tgui::TextArea::create();
+        textArea->setSize(400, 300);
+        textArea->setText("ab\ncd");
+        gui.add(textArea);
+        const auto textAreaObject = tree.findWidgetObject(textArea);
+
+        // Normal characters have a width, the newline and the position behind the last character don't
+        const tgui::FloatRect boundsA = textAreaObject->getCharacterBounds(0);
+        const tgui::FloatRect boundsNewline = textAreaObject->getCharacterBounds(2);
+        const tgui::FloatRect boundsC = textAreaObject->getCharacterBounds(3);
+        const tgui::FloatRect boundsEnd = textAreaObject->getCharacterBounds(5);
+        REQUIRE(boundsA.width > 0);
+        REQUIRE(boundsNewline.width == 0);
+        REQUIRE(boundsC.width > 0);
+        REQUIRE(boundsC.top > boundsA.top);
+        REQUIRE(boundsEnd.width == 0);
+        REQUIRE(textAreaObject->getCharacterBounds(100) == boundsEnd);
+    }
 }

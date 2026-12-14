@@ -45,6 +45,14 @@ namespace
         const tgui::Font font = getTextAreaFont(textArea);
         return font ? tgui::Text::getLineHeight(font, textArea.getTextSize()) : static_cast<float>(textArea.getTextSize());
     }
+
+    // Returns the length of the text in the text area. Unlike getText, this doesn't copy the text, which matters because
+    // the text is measured line by line and character by character.
+    [[nodiscard]] std::size_t getTextAreaTextLength(const tgui::TextArea& textArea)
+    {
+        // The start of a line that doesn't exist is the end of the text
+        return textArea.getLineStartIndex(textArea.getLinesCount());
+    }
 } // anonymous namespace
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -116,13 +124,14 @@ namespace tgui
         FloatRect AccessibleTextAreaHandler::getCharacterBounds(const Widget& widget, std::size_t index) const
         {
             const auto& textArea = static_cast<const TextArea&>(widget);
-            const String text = textArea.getText();
-            index = std::min(index, text.length());
+            const std::size_t textLength = getTextAreaTextLength(textArea);
+            index = std::min(index, textLength);
 
-            // The character at the end of a line (or at the end of the text) has no width
+            // The character at the end of a line (or at the end of the text) has no width. A newline character is always
+            // located at the end of a line, as the position behind it lies on the next line.
             const Vector2f pos = textArea.getCharacterPosition(index);
             float right = pos.x;
-            if ((index < text.length()) && (text[index] != U'\n'))
+            if (index < textLength)
             {
                 const Vector2f nextPos = textArea.getCharacterPosition(index + 1);
                 if (nextPos.y == pos.y)
@@ -143,6 +152,7 @@ namespace tgui
 
             // Find the line that contains the position, and then the character on that line
             const float lineHeight = getTextAreaLineHeight(textArea);
+            const std::size_t textLength = getTextAreaTextLength(textArea);
             for (const auto& line : lines)
             {
                 if (pos.y >= textArea.getCharacterPosition(line.first).y + lineHeight)
@@ -156,7 +166,7 @@ namespace tgui
                         return i;
                 }
 
-                return (line.second > line.first) && (line.second < textArea.getText().length()) ? line.second - 1 : line.second;
+                return (line.second > line.first) && (line.second < textLength) ? line.second - 1 : line.second;
             }
 
             return lines.back().second;
