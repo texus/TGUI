@@ -204,12 +204,16 @@ namespace tgui
         }
 
         // Names of the accessible roles as they are stored in files, in the same order as the AccessibleRole enum
-        const std::array<const char32_t*, 33> accessibleRoleNames = {
+        constexpr std::array accessibleRoleNames = {
             U"Default",     U"Window",  U"Pane",          U"Group",     U"Button",    U"ToggleButton", U"CheckBox",
             U"RadioButton", U"Edit",    U"MultiLineEdit", U"Text",      U"Image",     U"ComboBox",     U"List",
             U"ListItem",    U"Tree",    U"TreeItem",      U"Table",     U"TableRow",  U"TableCell",    U"Header",
             U"HeaderItem",  U"TabList", U"TabItem",       U"Slider",    U"ScrollBar", U"Spinner",      U"ProgressBar",
             U"MenuBar",     U"Menu",    U"MenuItem",      U"Separator", U"Custom"};
+
+        // Custom is the last role, so there has to be a name for every role up to and including Custom
+        static_assert(accessibleRoleNames.size() == static_cast<std::size_t>(AccessibleRole::Custom) + 1,
+                      "accessibleRoleNames must contain a name for each value of AccessibleRole");
     } // anonymous namespace
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
