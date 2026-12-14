@@ -148,20 +148,20 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleRangeHandler::disconnectSignals(Widget& widget) const
+        void AccessibleRangeHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
 
             if (auto* slider = dynamic_cast<Slider*>(&widget))
-                disconnectSignal(slider->onValueChange);
+                disconnectSignal(slider->onValueChange, tree);
             else if (auto* knob = dynamic_cast<Knob*>(&widget))
-                disconnectSignal(knob->onValueChange);
+                disconnectSignal(knob->onValueChange, tree);
             else if (auto* spinButton = dynamic_cast<SpinButton*>(&widget))
-                disconnectSignal(spinButton->onValueChange);
+                disconnectSignal(spinButton->onValueChange, tree);
             else if (auto* progressBar = dynamic_cast<ProgressBar*>(&widget))
-                disconnectSignal(progressBar->onValueChange);
+                disconnectSignal(progressBar->onValueChange, tree);
             else if (auto* scrollbar = dynamic_cast<Scrollbar*>(&widget))
-                disconnectSignal(scrollbar->onValueChange);
+                disconnectSignal(scrollbar->onValueChange, tree);
         }
     } // namespace priv
 } // namespace tgui

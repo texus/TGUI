@@ -75,9 +75,21 @@ namespace tgui
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    void Signal::setAccessibilityHandler(std::function<void()> handler)
+    void Signal::setAccessibilityHandler(std::function<void()> handler, const void* owner)
     {
         m_accessibilityHandler = std::move(handler);
+        m_accessibilityHandlerOwner = m_accessibilityHandler ? owner : nullptr;
+    }
+
+    ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    void Signal::removeAccessibilityHandler(const void* owner)
+    {
+        if (!m_accessibilityHandler || (m_accessibilityHandlerOwner != owner))
+            return;
+
+        m_accessibilityHandler = nullptr;
+        m_accessibilityHandlerOwner = nullptr;
     }
 
     ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

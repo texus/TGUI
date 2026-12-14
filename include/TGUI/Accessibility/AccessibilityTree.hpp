@@ -83,6 +83,13 @@ namespace tgui
                 return m_gui;
             }
 
+            // Returns a pointer that expires when the tree is destroyed. The tree isn't owned via this pointer, it only exists
+            // so that signal handlers which outlive the tree (e.g. of a widget that the application keeps alive) can notice it.
+            [[nodiscard]] std::weak_ptr<AccessibilityTree> getWeakPtr() const
+            {
+                return m_weakPtrOwner;
+            }
+
             // Returns the object that represents the gui itself
             [[nodiscard]] AccessibleObject::Ptr getRoot();
 
@@ -156,10 +163,12 @@ namespace tgui
             // Removes the objects that represent parts of the gui that no longer exist
             void removeDeadObjects(bool reportEvents);
 
-            // Removes the accessibility handlers from the signals of the widget, if the object represents a widget that still exists
-            static void disconnectSignals(const AccessibleObject& object);
+            // Removes the accessibility handlers that this tree set on the signals of the widget, if the object represents a
+            // widget that still exists
+            void disconnectSignals(const AccessibleObject& object) const;
 
         private:
+            std::shared_ptr<AccessibilityTree> m_weakPtrOwner; // Doesn't own the tree, see getWeakPtr
             BackendGui& m_gui;
             AccessibilityEventListener& m_listener;
             AccessibleObject::Ptr m_root;

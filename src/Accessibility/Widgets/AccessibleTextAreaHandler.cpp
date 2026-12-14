@@ -206,26 +206,27 @@ namespace tgui
             AccessibleWidgetHandler::connectSignals(widget, tree);
 
             auto& textArea = static_cast<TextArea&>(widget);
-            textArea.onTextChange.setAccessibilityHandler(
-                [&tree, &textArea]
-                {
-                    tree.queueEvent(textArea, AccessibleEvent::TextChanged, {}, {});
-                    tree.queueEvent(textArea, AccessibleEvent::PropertyChanged, AccessibleProperty::Value, {});
-                });
+            connectSignal(textArea.onTextChange,
+                          tree,
+                          [&textArea](AccessibilityTree& liveTree)
+                          {
+                              liveTree.queueEvent(textArea, AccessibleEvent::TextChanged, {}, {});
+                              liveTree.queueEvent(textArea, AccessibleEvent::PropertyChanged, AccessibleProperty::Value, {});
+                          });
             connectSignal(textArea.onCaretPositionChange, textArea, tree, AccessibleEvent::TextSelectionChanged);
             connectSignal(textArea.onSelectionChange, textArea, tree, AccessibleEvent::TextSelectionChanged);
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleTextAreaHandler::disconnectSignals(Widget& widget) const
+        void AccessibleTextAreaHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
 
             auto& textArea = static_cast<TextArea&>(widget);
-            disconnectSignal(textArea.onTextChange);
-            disconnectSignal(textArea.onCaretPositionChange);
-            disconnectSignal(textArea.onSelectionChange);
+            disconnectSignal(textArea.onTextChange, tree);
+            disconnectSignal(textArea.onCaretPositionChange, tree);
+            disconnectSignal(textArea.onSelectionChange, tree);
         }
     } // namespace priv
 } // namespace tgui

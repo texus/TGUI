@@ -324,5 +324,51 @@ TEST_CASE("[Accessibility]")
         REQUIRE(listener.count(AccessibleEvent::ObjectRemoved, buttonObject) == 1);
         REQUIRE(!buttonObject->isAlive());
         REQUIRE(tree.getRoot()->getChildren().size() == 2);
+
+        // A removed widget that the application keeps alive no longer reports its changes to the tree
+        button->setText("Cancel");
+        REQUIRE(!tree.hasQueuedEvents());
+    }
+
+    SECTION("Removed widgets outlive the gui")
+    {
+        auto label = tgui::Label::create("Before");
+        {
+            GuiNull otherGui;
+            RecordingListener otherListener;
+            tgui::priv::AccessibilityTree otherTree{otherGui, otherListener};
+            otherGui.add(label);
+            REQUIRE(otherTree.findWidgetObject(label));
+            otherTree.flushEvents(true);
+
+            otherGui.remove(label);
+            otherTree.flushEvents(true);
+        }
+
+        // The tree no longer exists, so changing the widget may not access it
+        label->setText("After");
+        REQUIRE(label->getText() == "After");
+    }
+
+    SECTION("Widgets moved to another gui")
+    {
+        GuiNull otherGui;
+        RecordingListener otherListener;
+        tgui::priv::AccessibilityTree otherTree{otherGui, otherListener};
+
+        REQUIRE(tree.findWidgetObject(button));
+        tree.flushEvents(true);
+
+        // The widget is added to the other gui before the tree of the old gui notices that it was removed
+        gui.remove(button);
+        otherGui.add(button);
+        REQUIRE(otherTree.findWidgetObject(button));
+        tree.flushEvents(true);
+        otherTree.flushEvents(true);
+
+        // Removing the old object may not remove the handlers that the other tree set
+        button->setText("Cancel");
+        REQUIRE(!tree.hasQueuedEvents());
+        REQUIRE(otherTree.hasQueuedEvents());
     }
 }

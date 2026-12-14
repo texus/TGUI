@@ -170,24 +170,25 @@ namespace tgui
             AccessibleWidgetHandler::connectSignals(widget, tree);
 
             auto& editBox = static_cast<EditBox&>(widget);
-            editBox.onTextChange.setAccessibilityHandler(
-                [&tree, &editBox]
-                {
-                    tree.queueEvent(editBox, AccessibleEvent::TextChanged, {}, {});
-                    tree.queueEvent(editBox, AccessibleEvent::PropertyChanged, AccessibleProperty::Value, {});
-                });
+            connectSignal(editBox.onTextChange,
+                          tree,
+                          [&editBox](AccessibilityTree& liveTree)
+                          {
+                              liveTree.queueEvent(editBox, AccessibleEvent::TextChanged, {}, {});
+                              liveTree.queueEvent(editBox, AccessibleEvent::PropertyChanged, AccessibleProperty::Value, {});
+                          });
             connectSignal(editBox.onCaretPositionChange, editBox, tree, AccessibleEvent::TextSelectionChanged);
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleEditBoxHandler::disconnectSignals(Widget& widget) const
+        void AccessibleEditBoxHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
 
             auto& editBox = static_cast<EditBox&>(widget);
-            disconnectSignal(editBox.onTextChange);
-            disconnectSignal(editBox.onCaretPositionChange);
+            disconnectSignal(editBox.onTextChange, tree);
+            disconnectSignal(editBox.onCaretPositionChange, tree);
         }
     } // namespace priv
 } // namespace tgui

@@ -222,25 +222,26 @@ namespace tgui
             connectSignal(widget.onChildrenChange, widget, tree, AccessibleEvent::ChildrenChanged);
 
             // The role, name and description are all changed via the same signal
-            widget.onAccessibilityChange.setAccessibilityHandler(
-                [&tree, &widget]
-                {
-                    tree.queueEvent(widget, AccessibleEvent::PropertyChanged, AccessibleProperty::Name, {});
-                    tree.queueEvent(widget, AccessibleEvent::PropertyChanged, AccessibleProperty::Description, {});
-                });
+            connectSignal(widget.onAccessibilityChange,
+                          tree,
+                          [&widget](AccessibilityTree& liveTree)
+                          {
+                              liveTree.queueEvent(widget, AccessibleEvent::PropertyChanged, AccessibleProperty::Name, {});
+                              liveTree.queueEvent(widget, AccessibleEvent::PropertyChanged, AccessibleProperty::Description, {});
+                          });
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleWidgetHandler::disconnectSignals(Widget& widget) const
+        void AccessibleWidgetHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            disconnectSignal(widget.onFocus);
-            disconnectSignal(widget.onUnfocus);
-            disconnectSignal(widget.onVisibilityChange);
-            disconnectSignal(widget.onEnabledChange);
-            disconnectSignal(widget.onAccessibleTextChange);
-            disconnectSignal(widget.onChildrenChange);
-            disconnectSignal(widget.onAccessibilityChange);
+            disconnectSignal(widget.onFocus, tree);
+            disconnectSignal(widget.onUnfocus, tree);
+            disconnectSignal(widget.onVisibilityChange, tree);
+            disconnectSignal(widget.onEnabledChange, tree);
+            disconnectSignal(widget.onAccessibleTextChange, tree);
+            disconnectSignal(widget.onChildrenChange, tree);
+            disconnectSignal(widget.onAccessibilityChange, tree);
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -251,16 +252,33 @@ namespace tgui
                                                     AccessibleEvent event,
                                                     AccessibleProperty property)
         {
-            // The signal is a member of the widget, so the widget always exists when the handler is called.
-            // The tree removes the handlers before it is destroyed.
-            signal.setAccessibilityHandler([&tree, &widget, event, property] { tree.queueEvent(widget, event, property, {}); });
+            // The signal is a member of the widget, so the widget always exists when the handler is called
+            connectSignal(signal,
+                          tree,
+                          [&widget, event, property](AccessibilityTree& liveTree)
+                          { liveTree.queueEvent(widget, event, property, {}); });
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleWidgetHandler::disconnectSignal(Signal& signal)
+        void AccessibleWidgetHandler::connectSignal(Signal& signal, AccessibilityTree& tree, std::function<void(AccessibilityTree&)> handler)
         {
-            signal.setAccessibilityHandler(nullptr);
+            // The handler doesn't keep a reference to the tree, as the application can keep the widget alive after the gui (and
+            // its tree) was destroyed. The tree normally removes its handlers, but this way a forgotten handler does no harm.
+            signal.setAccessibilityHandler(
+                [weakTree = tree.getWeakPtr(), handler = std::move(handler)]
+                {
+                    if (const auto liveTree = weakTree.lock())
+                        handler(*liveTree);
+                },
+                &tree);
+        }
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+        void AccessibleWidgetHandler::disconnectSignal(Signal& signal, const AccessibilityTree& tree)
+        {
+            signal.removeAccessibilityHandler(&tree);
         }
     } // namespace priv
 } // namespace tgui

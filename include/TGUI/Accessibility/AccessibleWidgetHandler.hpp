@@ -107,19 +107,24 @@ namespace tgui
             // Connects the accessibility handlers of the signals that inform the tree about changes to the widget
             virtual void connectSignals(Widget& widget, AccessibilityTree& tree) const;
 
-            // Removes the accessibility handlers that were set in connectSignals
-            virtual void disconnectSignals(Widget& widget) const;
+            // Removes the accessibility handlers that the tree set in connectSignals. Handlers that were set by the tree of
+            // another gui (because the widget was moved to that gui) are left untouched.
+            virtual void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const;
 
         protected:
-            // Sets the accessibility handler of the signal to queue an event about the widget (or one of its parts) in the tree
+            // Sets the accessibility handler of the signal to queue an event about the widget in the tree
             static void connectSignal(Signal& signal,
                                       Widget& widget,
                                       AccessibilityTree& tree,
                                       AccessibleEvent event,
                                       AccessibleProperty property = {});
 
-            // Removes the accessibility handler of the signal
-            static void disconnectSignal(Signal& signal);
+            // Sets the accessibility handler of the signal to call a function that queues events in the tree.
+            // The function is only called while the tree exists, so a handler that outlives the tree does nothing.
+            static void connectSignal(Signal& signal, AccessibilityTree& tree, std::function<void(AccessibilityTree&)> handler);
+
+            // Removes the accessibility handler of the signal, if it was set by the tree
+            static void disconnectSignal(Signal& signal, const AccessibilityTree& tree);
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -186,7 +191,7 @@ namespace tgui
             void scrollTextToIndex(Widget& widget, std::size_t index) const override;
             [[nodiscard]] AccessibleTextAttributes getTextAttributes(const Widget& widget) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -206,7 +211,7 @@ namespace tgui
             void scrollTextToIndex(Widget& widget, std::size_t index) const override;
             [[nodiscard]] AccessibleTextAttributes getTextAttributes(const Widget& widget) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -218,7 +223,7 @@ namespace tgui
             bool getState(const Widget& widget, const String& part, AccessibleState& state) const override;
             bool performAction(Widget& widget, const String& part, AccessibleAction action) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -230,7 +235,7 @@ namespace tgui
             bool getState(const Widget& widget, const String& part, AccessibleState& state) const override;
             bool performAction(Widget& widget, const String& part, AccessibleAction action) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -242,7 +247,7 @@ namespace tgui
             bool getState(const Widget& widget, const String& part, AccessibleState& state) const override;
             bool performAction(Widget& widget, const String& part, AccessibleAction action) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -254,7 +259,7 @@ namespace tgui
             bool getState(const Widget& widget, const String& part, AccessibleState& state) const override;
             bool setRangeValue(Widget& widget, const String& part, double value) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -287,7 +292,7 @@ namespace tgui
             [[nodiscard]] String getFocusedPart(const Widget& widget) const override;
             bool performAction(Widget& widget, const String& part, AccessibleAction action) const override;
             void connectSignals(Widget& widget, AccessibilityTree& tree) const override;
-            void disconnectSignals(Widget& widget) const override;
+            void disconnectSignals(Widget& widget, const AccessibilityTree& tree) const override;
         };
     } // namespace priv
 } // namespace tgui

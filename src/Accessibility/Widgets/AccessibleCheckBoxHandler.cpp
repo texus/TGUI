@@ -70,10 +70,10 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleCheckBoxHandler::disconnectSignals(Widget& widget) const
+        void AccessibleCheckBoxHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
-            disconnectSignal(static_cast<CheckBox&>(widget).onChange);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
+            disconnectSignal(static_cast<CheckBox&>(widget).onChange, tree);
         }
     } // namespace priv
 } // namespace tgui

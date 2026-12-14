@@ -70,10 +70,10 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleToggleButtonHandler::disconnectSignals(Widget& widget) const
+        void AccessibleToggleButtonHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
-            disconnectSignal(static_cast<ToggleButton&>(widget).onToggle);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
+            disconnectSignal(static_cast<ToggleButton&>(widget).onToggle, tree);
         }
     } // namespace priv
 } // namespace tgui

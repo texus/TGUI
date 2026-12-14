@@ -39,6 +39,7 @@ namespace tgui
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
         AccessibilityTree::AccessibilityTree(BackendGui& gui, AccessibilityEventListener& listener) :
+            m_weakPtrOwner{this, [](AccessibilityTree*) {}},
             m_gui{gui},
             m_listener{listener}
         {
@@ -48,6 +49,9 @@ namespace tgui
 
         AccessibilityTree::~AccessibilityTree()
         {
+            // Handlers that weren't removed below (e.g. of a widget that was removed from the gui) will no longer use the tree
+            m_weakPtrOwner.reset();
+
             // The listener is being destroyed together with the tree, so we don't report the removal of the objects here
             for (auto& pair : m_objects)
             {
@@ -466,13 +470,13 @@ namespace tgui
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibilityTree::disconnectSignals(const AccessibleObject& object)
+        void AccessibilityTree::disconnectSignals(const AccessibleObject& object) const
         {
             if (!object.getPart().empty())
                 return;
 
             if (const auto widget = object.getWidget())
-                AccessibleWidgetHandler::getHandler(*widget).disconnectSignals(*widget);
+                AccessibleWidgetHandler::getHandler(*widget).disconnectSignals(*widget, *this);
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -499,6 +503,10 @@ namespace tgui
                 it = m_objects.erase(it);
                 if (reportEvents)
                     m_listener.accessibleEventOccurred(AccessibleEvent::ObjectRemoved, object, {});
+
+                // The widget may still exist when it was only removed from the gui. It should then no longer report its changes
+                // to this tree. If it was added to another gui then the handlers of that gui are kept.
+                disconnectSignals(*object);
                 object->invalidate();
             }
         }

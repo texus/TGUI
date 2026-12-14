@@ -82,21 +82,22 @@ namespace tgui
             AccessibleWidgetHandler::connectSignals(widget, tree);
 
             auto& radioButton = static_cast<RadioButton&>(widget);
-            radioButton.onChange.setAccessibilityHandler(
-                [&tree, &radioButton]
-                {
-                    tree.queueEvent(radioButton, AccessibleEvent::PropertyChanged, AccessibleProperty::Selected, {});
-                    if (radioButton.isChecked())
-                        tree.queueEvent(radioButton, AccessibleEvent::ElementSelected, {}, {});
-                });
+            connectSignal(radioButton.onChange,
+                          tree,
+                          [&radioButton](AccessibilityTree& liveTree)
+                          {
+                              liveTree.queueEvent(radioButton, AccessibleEvent::PropertyChanged, AccessibleProperty::Selected, {});
+                              if (radioButton.isChecked())
+                                  liveTree.queueEvent(radioButton, AccessibleEvent::ElementSelected, {}, {});
+                          });
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleRadioButtonHandler::disconnectSignals(Widget& widget) const
+        void AccessibleRadioButtonHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
-            disconnectSignal(static_cast<RadioButton&>(widget).onChange);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
+            disconnectSignal(static_cast<RadioButton&>(widget).onChange, tree);
         }
     } // namespace priv
 } // namespace tgui

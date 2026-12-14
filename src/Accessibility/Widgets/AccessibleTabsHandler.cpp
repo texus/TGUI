@@ -158,27 +158,28 @@ namespace tgui
             AccessibleWidgetHandler::connectSignals(widget, tree);
 
             auto& tabs = static_cast<TabsBase&>(widget);
-            tabs.onTabSelect.setAccessibilityHandler(
-                [&tree, &tabs]
-                {
-                    const int selectedIndex = tabs.getSelectedIndex();
-                    if (selectedIndex >= 0)
-                    {
-                        const String part = String::fromNumber(selectedIndex);
-                        tree.queueEvent(tabs, AccessibleEvent::PropertyChanged, AccessibleProperty::Selected, part);
-                        tree.queueEvent(tabs, AccessibleEvent::ElementSelected, {}, part);
-                    }
+            connectSignal(tabs.onTabSelect,
+                          tree,
+                          [&tabs](AccessibilityTree& liveTree)
+                          {
+                              const int selectedIndex = tabs.getSelectedIndex();
+                              if (selectedIndex >= 0)
+                              {
+                                  const String part = String::fromNumber(selectedIndex);
+                                  liveTree.queueEvent(tabs, AccessibleEvent::PropertyChanged, AccessibleProperty::Selected, part);
+                                  liveTree.queueEvent(tabs, AccessibleEvent::ElementSelected, {}, part);
+                              }
 
-                    tree.queueEvent(tabs, AccessibleEvent::FocusChanged, {}, {});
-                });
+                              liveTree.queueEvent(tabs, AccessibleEvent::FocusChanged, {}, {});
+                          });
         }
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-        void AccessibleTabsHandler::disconnectSignals(Widget& widget) const
+        void AccessibleTabsHandler::disconnectSignals(Widget& widget, const AccessibilityTree& tree) const
         {
-            AccessibleWidgetHandler::disconnectSignals(widget);
-            disconnectSignal(static_cast<TabsBase&>(widget).onTabSelect);
+            AccessibleWidgetHandler::disconnectSignals(widget, tree);
+            disconnectSignal(static_cast<TabsBase&>(widget).onTabSelect, tree);
         }
     } // namespace priv
 } // namespace tgui

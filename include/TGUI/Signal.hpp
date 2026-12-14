@@ -216,11 +216,22 @@ namespace tgui
         /// @brief Sets the function that informs screen readers and other assistive technology that the signal was emitted
         ///
         /// @param handler  Function to call each time the signal is emitted, or an empty function to remove it
+        /// @param owner    Object that set the handler, which is the only one that can remove it with removeAccessibilityHandler
         ///
         /// The function is called even when the signal is disabled, it isn't removed by disconnect or disconnectAll and it
         /// isn't copied together with the widget. You should not call this function yourself.
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-        void setAccessibilityHandler(std::function<void()> handler);
+        void setAccessibilityHandler(std::function<void()> handler, const void* owner = nullptr);
+
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        /// @internal
+        /// @brief Removes the function that informs assistive technology, but only when it was set by the given owner
+        ///
+        /// @param owner  Object that was passed to setAccessibilityHandler when the handler was set
+        ///
+        /// A handler that was set by someone else is left untouched. You should not call this function yourself.
+        ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+        void removeAccessibilityHandler(const void* owner);
 
         ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -246,6 +257,7 @@ namespace tgui
         String m_name;
         std::unordered_map<unsigned int, std::function<void()>> m_handlers;
         std::function<void()> m_accessibilityHandler; // Not part of m_handlers so that it can't be disconnected
+        const void* m_accessibilityHandlerOwner = nullptr; // Prevents a gui from removing the handler that another gui set
 
         static unsigned int m_lastSignalId;
         static std::deque<const void*> m_parameters;
