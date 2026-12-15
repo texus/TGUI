@@ -2033,7 +2033,7 @@ namespace tgui
             else
                 m_textSelection1.setPosition({textOffset, static_cast<float>(selectionStart.y) * m_lineHeight});
 
-            m_textSelection2.setPosition({textOffset, static_cast<float>(std::max(selectionStart.y + 1, first)) * m_lineHeight});
+            m_textSelection2.setPosition({textOffset, std::max(selectionStart.y + 1, first) * m_lineHeight});
 
             // The selected text on the last line of the selection ends where the text after the selection starts.
             // The second selected text ends with that line if the selection covers multiple lines.

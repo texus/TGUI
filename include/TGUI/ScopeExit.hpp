@@ -83,7 +83,7 @@ namespace tgui
     template <typename F>
     [[nodiscard]] ScopeExit<typename std::decay<F>::type> makeScopeExit(F&& func)
     {
-        return ScopeExit<typename std::decay<F>::type>(std::forward<F>(func));
+        return ScopeExit<std::decay_t<F>>(std::forward<F>(func));
     }
 } // namespace tgui
 
