@@ -278,6 +278,110 @@ TEST_CASE("[TextArea]")
         REQUIRE(textArea->getLinesCount() == 4);
     }
 
+    SECTION("Lines are the same after editing as when setting the text")
+    {
+        // Only the lines around an edit are calculated again, which has to give the same result as calculating all lines
+        const auto checkEdits = [&textArea](bool wordWrap)
+        {
+            textArea->setSize(150, 300);
+            textArea->getHorizontalScrollbar()->setPolicy(
+                wordWrap ? tgui::Scrollbar::Policy::Never : tgui::Scrollbar::Policy::Automatic);
+            textArea->setText("First line\nThe second line is long enough to be wrapped\n\nFourth line");
+            textArea->setFocused(true);
+
+            const tgui::TextArea::Ptr expected = tgui::TextArea::create();
+            expected->getRenderer()->setFont("resources/DejaVuSans.ttf");
+            expected->setSize(textArea->getSize());
+            expected->getHorizontalScrollbar()->setPolicy(textArea->getHorizontalScrollbar()->getPolicy());
+
+            unsigned int random = 12345;
+            const auto nextRandom = [&random](unsigned int max)
+            {
+                random = (random * 1103515245u) + 12345u;
+                return (random >> 16) % max;
+            };
+
+            const char32_t characters[] = {U'a', U'b', U'c', U' ', U' ', U'\n'};
+            for (unsigned int edit = 0; edit < 300; ++edit)
+            {
+                textArea->setCaretPosition(nextRandom(static_cast<unsigned int>(textArea->getText().length() + 1)));
+                switch (nextRandom(5))
+                {
+                    case 0:
+                    case 1:
+                        textArea->textEntered(characters[nextRandom(6)]);
+                        break;
+                    case 2:
+                        textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Backspace, false, false));
+                        break;
+                    case 3:
+                        textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Delete, false, false));
+                        break;
+                    case 4: // Replace a selection
+                    {
+                        const std::size_t start = textArea->getCaretPosition();
+                        textArea->setSelectedText(start, start + nextRandom(12));
+                        textArea->textEntered(characters[nextRandom(6)]);
+                        break;
+                    }
+                }
+
+                expected->setText(textArea->getText());
+                REQUIRE(textArea->getLinesCount() == expected->getLinesCount());
+                for (std::size_t line = 0; line <= textArea->getLinesCount(); ++line)
+                    REQUIRE(textArea->getLineStartIndex(line) == expected->getLineStartIndex(line));
+                REQUIRE(textArea->getHorizontalScrollbar()->getMaximum() == expected->getHorizontalScrollbar()->getMaximum());
+            }
+        };
+
+        checkEdits(false);
+        checkEdits(true);
+    }
+
+    SECTION("LineStartIndex and CharacterPosition")
+    {
+        textArea->setText("ab\ncd\n\nefgh");
+        REQUIRE(textArea->getLinesCount() == 4);
+        REQUIRE(textArea->getLineStartIndex(0) == 0);
+        REQUIRE(textArea->getLineStartIndex(1) == 3);
+        REQUIRE(textArea->getLineStartIndex(2) == 6);
+        REQUIRE(textArea->getLineStartIndex(3) == 7);
+        REQUIRE(textArea->getLineStartIndex(4) == 11);
+
+        // The newline at the end of a line is located behind the last character of that line
+        REQUIRE(textArea->getCharacterPosition(2).y == textArea->getCharacterPosition(0).y);
+        REQUIRE(textArea->getCharacterPosition(2).x > textArea->getCharacterPosition(1).x);
+        REQUIRE(textArea->getCharacterPosition(3).y > textArea->getCharacterPosition(2).y);
+        REQUIRE(textArea->getCharacterPosition(3).x == textArea->getCharacterPosition(0).x);
+        REQUIRE(textArea->getCharacterPosition(100) == textArea->getCharacterPosition(11));
+
+        // When lines are created by word wrap, the position between two lines belongs to the start of the next line
+        textArea->setSize(120, 300);
+        textArea->setHorizontalScrollbarPolicy(tgui::Scrollbar::Policy::Never);
+        textArea->setText("The quick brown fox jumps over the lazy dog\n\nand then it runs away into the forest");
+        const std::size_t lineCount = textArea->getLinesCount();
+        REQUIRE(lineCount > 3);
+
+        const float firstLineTop = textArea->getCharacterPosition(0).y;
+        const float lineHeight = textArea->getCharacterPosition(textArea->getLineStartIndex(1)).y - firstLineTop;
+        REQUIRE(lineHeight > 0);
+        for (std::size_t line = 0; line < lineCount; ++line)
+        {
+            const std::size_t lineStart = textArea->getLineStartIndex(line);
+            const std::size_t lineEnd = textArea->getLineStartIndex(line + 1);
+            REQUIRE(lineStart <= lineEnd);
+            REQUIRE(textArea->getCharacterPosition(lineStart).x == textArea->getCharacterPosition(0).x);
+
+            for (std::size_t i = lineStart; (i < lineEnd) || ((i == lineEnd) && (line + 1 == lineCount)); ++i)
+            {
+                const tgui::Vector2f pos = textArea->getCharacterPosition(i);
+                REQUIRE(pos.y == Approx(firstLineTop + static_cast<float>(line) * lineHeight));
+                if (i > lineStart)
+                    REQUIRE(pos.x > textArea->getCharacterPosition(i - 1).x);
+            }
+        }
+    }
+
     SECTION("TabString")
     {
         REQUIRE(textArea->getTabString() == "\t");
@@ -445,6 +549,74 @@ TEST_CASE("[TextArea]")
                 textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Enter, false, false));
                 textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Delete, false, false));
                 REQUIRE(textArea->getText() == "ABCDEFGHIJ\nLMNOPQRSTUVWXYZ");
+            }
+
+            SECTION("Moving by words")
+            {
+                // On Windows, moving to the next word places the caret at the start of that word instead of at its end
+#if defined(TGUI_SYSTEM_WINDOWS)
+                constexpr bool nextWordStart = true;
+#else
+                constexpr bool nextWordStart = false;
+#endif
+                const auto createWordKeyEvent = [](tgui::Event::KeyboardKey key)
+                {
+                    auto event = createKeyEvent(key, false, false);
+#ifdef TGUI_SYSTEM_MACOS
+                    event.alt = true;
+#else
+                    event.control = true;
+#endif
+                    return event;
+                };
+
+                textArea->setSize(400, 200);
+                textArea->setText("Cafe deja\nvu");
+                textArea->setCaretPosition(0);
+
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Right));
+                REQUIRE(textArea->getCaretPosition() == (nextWordStart ? 5 : 4));
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Right));
+                REQUIRE(textArea->getCaretPosition() == (nextWordStart ? 10 : 9));
+                REQUIRE(textArea->getCaretLine() == (nextWordStart ? 2 : 1));
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Right));
+                REQUIRE(textArea->getCaretPosition() == 12);
+
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Left));
+                REQUIRE(textArea->getCaretPosition() == 10);
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Left));
+                REQUIRE(textArea->getCaretPosition() == 5);
+                textArea->keyPressed(createWordKeyEvent(tgui::Event::KeyboardKey::Left));
+                REQUIRE(textArea->getCaretPosition() == 0);
+            }
+
+            SECTION("Characters with multiple code points")
+            {
+                // On Windows, the caret moves over an "e" with a combining accent as a single character
+#if defined(TGUI_SYSTEM_WINDOWS)
+                constexpr std::size_t accentedLength = 2;
+#else
+                constexpr std::size_t accentedLength = 1;
+#endif
+                const tgui::String text = U"ae\u0301b\ncd";
+                textArea->setText(text);
+                textArea->setCaretPosition(3);
+
+                textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Left, false, false));
+                REQUIRE(textArea->getCaretPosition() == 3 - accentedLength);
+
+                textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Right, false, true));
+                REQUIRE(textArea->getSelectedText() == text.substr(3 - accentedLength, accentedLength));
+
+                textArea->setCaretPosition(3);
+                textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Backspace, false, false));
+                REQUIRE(textArea->getText() == tgui::String(text).erase(3 - accentedLength, accentedLength));
+                REQUIRE(textArea->getCaretPosition() == 3 - accentedLength);
+
+                textArea->setText(text);
+                textArea->setCaretPosition(1);
+                textArea->keyPressed(createKeyEvent(tgui::Event::KeyboardKey::Delete, false, false));
+                REQUIRE(textArea->getText() == tgui::String(text).erase(1, accentedLength));
             }
 
             SECTION("Copy and Paste")
@@ -795,6 +967,42 @@ TEST_CASE("[TextArea]")
             {
                 REQUIRE_NOTHROW(textArea->enableMonospacedFontOptimization(true));
                 REQUIRE_NOTHROW(textArea->enableMonospacedFontOptimization(false));
+            }
+        }
+
+        SECTION("Long text")
+        {
+            // Only the lines near the visible area are drawn, so the selection has to look the same when it starts or ends
+            // far outside the visible area
+            tgui::String text;
+            for (unsigned int i = 0; i < 300; ++i)
+                text += "Line " + tgui::String::fromNumber(i) + ((i % 4 == 0) ? " is long enough to be word wrapped\n" : "\n");
+            textArea->setText(text);
+
+            const std::size_t visibleLine = text.find("Line 152 ");
+            const std::size_t lineFarAbove = text.find("Line 20 ");
+            const std::size_t lineFarBelow = text.find("Line 280 ");
+            REQUIRE(visibleLine != tgui::String::npos);
+            REQUIRE(lineFarAbove != tgui::String::npos);
+            REQUIRE(lineFarBelow != tgui::String::npos);
+
+            SECTION("Selection starts above the visible area")
+            {
+                textArea->setSelectedText(lineFarAbove + 2, visibleLine + 3);
+                TEST_DRAW("TextArea_LongTextSelectionFromAbove.png")
+            }
+
+            SECTION("Selection ends below the visible area")
+            {
+                textArea->setSelectedText(lineFarBelow + 2, visibleLine + 3);
+                TEST_DRAW("TextArea_LongTextSelectionToBelow.png")
+            }
+
+            SECTION("Scrolled without selection")
+            {
+                textArea->setCaretPosition(visibleLine);
+                textArea->getVerticalScrollbar()->setValue(textArea->getVerticalScrollbar()->getValue() + 37);
+                TEST_DRAW("TextArea_LongTextScrolled.png")
             }
         }
     }
